@@ -409,8 +409,7 @@ public sealed class SkinManager : IDisposable
 
     public bool SetWeaponSkin(CCSPlayerController player, string weaponEntity, string cosmeticId)
     {
-        if (!CanUseWeapons(player) || !Catalog.WeaponsByEntity.TryGetValue(weaponEntity, out var weapon) ||
-            !Catalog.WeaponSkinsById.TryGetValue(cosmeticId, out var skin) || !weapon.Skins.Contains(skin) || !CanUse(player, skin))
+        if (!CanUseWeapons(player) || FindWeaponSkin(weaponEntity, cosmeticId) is not { } skin || !CanUse(player, skin))
         {
             return false;
         }
@@ -1733,12 +1732,21 @@ public sealed class SkinManager : IDisposable
     {
         if (!CanUseWeapons(player) ||
             !profile.WeaponSkins.TryGetValue(weaponEntity, out var cosmeticId) ||
-            !Catalog.WeaponSkinsById.TryGetValue(cosmeticId, out var skin))
+            FindWeaponSkin(weaponEntity, cosmeticId) is not { } skin)
         {
             return null;
         }
 
         return CanUse(player, skin) ? skin : null;
+    }
+
+    private CosmeticEntry? FindWeaponSkin(string weaponEntity, string cosmeticId)
+    {
+        return Catalog.WeaponsByEntity.TryGetValue(weaponEntity, out var weapon) &&
+               Catalog.WeaponSkinsById.TryGetValue(cosmeticId, out var skin) &&
+               weapon.Skins.Contains(skin)
+            ? skin
+            : null;
     }
 
     private CosmeticEntry? ResolveUsableKnifeSkin(CCSPlayerController player, PlayerSkinProfile profile)
@@ -3727,7 +3735,7 @@ public sealed class SkinManager : IDisposable
                     // so write both again once it has settled.
                     _scheduleDelayed?.Invoke(0.2f, () =>
                     {
-                        if (IsUsablePlayer(player) && newWeapon.IsValid)
+                        if (StillOwnsReplacement(player, newWeapon))
                         {
                             // Only undo an engine refill; a clip that went down
                             // in the meantime was fired and must not be refunded.
@@ -3851,7 +3859,7 @@ public sealed class SkinManager : IDisposable
                     // netprop the engine clears while it finishes the entity.
                     _scheduleDelayed?.Invoke(0.2f, () =>
                     {
-                        if (!IsUsablePlayer(player) || !newKnife.IsValid)
+                        if (!StillOwnsReplacement(player, newKnife))
                         {
                             return;
                         }
@@ -3886,6 +3894,13 @@ public sealed class SkinManager : IDisposable
             _logger.LogWarning(ex, "Astra Skins failed to refresh knife for player {SteamId}.", player.SteamID);
             return false;
         }
+    }
+
+    private bool StillOwnsReplacement(CCSPlayerController player, CBasePlayerWeapon weapon)
+    {
+        return !_disposed && IsUsablePlayer(player) && weapon.IsValid &&
+               player.PlayerPawn.Value?.WeaponServices is { } services &&
+               services.MyWeapons.Any(handle => handle.Value?.Handle == weapon.Handle);
     }
 
     private bool ApplyKnifeTypeToWeapon(CCSPlayerController player, CBasePlayerWeapon weapon, KnifeDefinition knife, bool logFailures)
@@ -3961,7 +3976,7 @@ public sealed class SkinManager : IDisposable
     {
         foreach (var weapon in profile.WeaponSkins.Keys.ToArray())
         {
-            if (!Catalog.WeaponSkinsById.ContainsKey(profile.WeaponSkins[weapon]))
+            if (FindWeaponSkin(weapon, profile.WeaponSkins[weapon]) is null)
             {
                 profile.WeaponSkins.Remove(weapon);
             }
