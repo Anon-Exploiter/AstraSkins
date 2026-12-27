@@ -150,6 +150,7 @@ public sealed class CommandsConfig
     public List<string> Refresh { get; set; } = new() { "css_wsrefresh" };
     public List<string> Reset { get; set; } = new() { "css_wsreset" };
     public List<string> Random { get; set; } = new() { "css_randomskins" };
+    public List<string> Original { get; set; } = new() { "css_originalskins" };
     public List<string> Seed { get; set; } = new() { "css_seed" };
     public List<string> Wear { get; set; } = new() { "css_wear" };
     public List<string> NameTag { get; set; } = new() { "css_nametag" };
@@ -169,6 +170,7 @@ public sealed class CommandsConfig
         yield return (nameof(Refresh), Refresh);
         yield return (nameof(Reset), Reset);
         yield return (nameof(Random), Random);
+        yield return (nameof(Original), Original);
         yield return (nameof(Seed), Seed);
         yield return (nameof(Wear), Wear);
         yield return (nameof(NameTag), NameTag);

@@ -51,10 +51,12 @@ public sealed class SkinManager : IDisposable
     // !randomskins on: scope and the round last rolled, per player. Memory
     // only, dropped on disconnect but kept across a map change.
     private readonly Dictionary<ulong, (IReadOnlySet<string>? Categories, bool Everything, int Round)> _roundRandom = new();
-    // The knife finish a memory-only roll put on each player. Changing knife
-    // type carries a finish over; this one must stay memory-only too, even
-    // after !randomskins on is switched to other categories.
-    private readonly Dictionary<ulong, string> _rolledKnifeSkins = new();
+    private readonly HashSet<ulong> _randomizedProfiles = new();
+    // A temporary paint on a stock gun must not create a saved StatTrak counter.
+    private readonly Dictionary<ulong, HashSet<string>> _randomWeaponsWithoutSavedPaint = new();
+    // Manual knife edits can infer a type or carry over a finish. Use the
+    // saved knife for those edits so a roll cannot become a saved selection.
+    private readonly Dictionary<ulong, (string? Type, string? Skin)> _originalKnives = new();
     private int _round;
     private readonly object _storageQueueLock = new();
     private Task _storageQueue = Task.CompletedTask;
@@ -187,7 +189,10 @@ public sealed class SkinManager : IDisposable
         _profiles.Clear();
         _profileEpochs.Clear();
         _appliedMusicKits.Clear();
-        _rolledKnifeSkins.Clear();
+        _roundRandom.Clear();
+        _randomizedProfiles.Clear();
+        _randomWeaponsWithoutSavedPaint.Clear();
+        _originalKnives.Clear();
         _profileRetryAfterUtc.Clear();
 
         FlushStorage();
@@ -255,7 +260,9 @@ public sealed class SkinManager : IDisposable
         _regiveAfterLoad.Remove(steamId64);
         _activeSteamIds.Remove(steamId64);
         _appliedMusicKits.Remove(steamId64);
-        _rolledKnifeSkins.Remove(steamId64);
+        _randomizedProfiles.Remove(steamId64);
+        _randomWeaponsWithoutSavedPaint.Remove(steamId64);
+        _originalKnives.Remove(steamId64);
         _profileRetryAfterUtc.Remove(steamId64);
         if (!keepRoundRandom)
         {
@@ -411,6 +418,10 @@ public sealed class SkinManager : IDisposable
         var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
         profile.WeaponSkins[weaponEntity] = cosmeticId;
+        if (_randomWeaponsWithoutSavedPaint.TryGetValue(steamId, out var temporaryWeapons))
+        {
+            temporaryWeapons.Remove(weaponEntity);
+        }
         QueueStorageWrite($"weapon skin {cosmeticId} ({weaponEntity}) for {steamId}", () => _storage.SaveWeaponSkin(steamId, weaponEntity, cosmeticId));
         if (ResolveUsableStickers(player, profile, weaponEntity) is not null)
         {
@@ -437,7 +448,7 @@ public sealed class SkinManager : IDisposable
         var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
         profile.KnifeSkinId = cosmeticId;
-        _rolledKnifeSkins.Remove(steamId);
+        _originalKnives.Remove(steamId);
         if (knife is null)
         {
             QueueStorageWrite($"knife skin {cosmeticId} for {steamId}", () => _storage.SaveKnifeSkin(steamId, cosmeticId));
@@ -463,26 +474,20 @@ public sealed class SkinManager : IDisposable
 
         var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
+        if (_originalKnives.Remove(steamId, out var original))
+        {
+            profile.KnifeSkinId = original.Skin;
+        }
+
         var carried = FindSameFinishOnKnife(player, profile, knife);
-        var carriesRoll = _rolledKnifeSkins.TryGetValue(steamId, out var rolledId) && rolledId == profile.KnifeSkinId;
         profile.KnifeId = knife.Id;
         var selectedKnifeId = knife.Id;
         if (carried is not null)
         {
             profile.KnifeSkinId = carried.Id;
             var carriedId = carried.Id;
-            // A finish from a memory-only roll (!randomskins on) is carried in
-            // memory but not saved as the player's own.
-            if (carriesRoll)
-            {
-                _rolledKnifeSkins[steamId] = carriedId;
-                QueueStorageWrite($"knife type {selectedKnifeId} for {steamId}", () => _storage.SaveKnifeType(steamId, selectedKnifeId));
-            }
-            else
-            {
-                QueueStorageWrite($"knife type {selectedKnifeId} and skin {carriedId} for {steamId}", () =>
-                    _storage.SaveSelections(steamId, [("knife_type", KnifeTarget, selectedKnifeId), ("knife", KnifeTarget, carriedId)]));
-            }
+            QueueStorageWrite($"knife type {selectedKnifeId} and skin {carriedId} for {steamId}", () =>
+                _storage.SaveSelections(steamId, [("knife_type", KnifeTarget, selectedKnifeId), ("knife", KnifeTarget, carriedId)]));
 
             ApplyKnifeSelection(player, carried, logFailures: true);
             return true;
@@ -592,6 +597,7 @@ public sealed class SkinManager : IDisposable
             return false;
         }
 
+        _originalKnives.Remove(steamId);
         QueueStorageWrite($"knife reset for {steamId}", () =>
         {
             _storage.ClearSelection(steamId, "knife_type", KnifeTarget);
@@ -618,15 +624,22 @@ public sealed class SkinManager : IDisposable
             return false;
         }
 
+        var wasRandom = _originalKnives.Remove(steamId, out var original);
+        if (wasRandom)
+        {
+            profile.KnifeId = original.Type;
+            profile.KnifeSkinId = original.Skin;
+        }
+
         QueueStorageWrite($"knife skin reset for {steamId}", () => _storage.ClearSelection(steamId, "knife", KnifeTarget));
-        if (profile.KnifeSkinId is null)
+        if (!wasRandom && profile.KnifeSkinId is null)
         {
             return false;
         }
 
         // Rows from before the type was stored alongside the skin only carry
         // the skin; keep the knife it implies, as the menu showed it.
-        if (profile.KnifeId is null &&
+        if (profile.KnifeId is null && profile.KnifeSkinId is not null &&
             Catalog.KnifeSkinsById.TryGetValue(profile.KnifeSkinId, out var oldSkin) &&
             Catalog.Knives.FirstOrDefault(k => k.ItemDefinitionIndex == oldSkin.ItemDefinitionIndex) is { } impliedKnife)
         {
@@ -967,6 +980,11 @@ public sealed class SkinManager : IDisposable
     {
         var steamId = GetSteamId64(player);
         BumpProfileEpoch(steamId);
+        _roundRandom.Remove(steamId);
+        _randomizedProfiles.Remove(steamId);
+        _randomWeaponsWithoutSavedPaint.Remove(steamId);
+        _originalKnives.Remove(steamId);
+        _regiveAfterLoad.Remove(steamId);
         QueueStorageWrite($"profile reset for {steamId}", () => _storage.ResetProfile(steamId));
         var stockPaintedWeapons = _profiles.TryGetValue(steamId, out var profile) ? StockPaintedWeapons(player, profile) : null;
         if (profile is not null)
@@ -1027,6 +1045,9 @@ public sealed class SkinManager : IDisposable
         }
 
         BumpProfileEpoch(steamId64);
+        _randomizedProfiles.Remove(steamId64);
+        _randomWeaponsWithoutSavedPaint.Remove(steamId64);
+        _originalKnives.Remove(steamId64);
         _profiles.Remove(steamId64);
         _loadedProfiles.Remove(steamId64);
         _applyAfterLoadRequests.Remove(steamId64);
@@ -1098,9 +1119,8 @@ public sealed class SkinManager : IDisposable
     // everything is asked for. Seed, wear, name tags and StatTrak
     // stay as they are. False when nothing was usable, null while the profile
     // is still loading: a merge landing afterwards would mix stored picks
-    // back in, as with the Default rows. persist false keeps the picks in
-    // memory only (!randomskins on); the saved ones come back on reload.
-    public bool? Randomize(CCSPlayerController player, IReadOnlySet<string>? categories = null, bool everything = false, bool persist = true)
+    // back in, as with the Default rows. Rolls only change the live profile.
+    public bool? Randomize(CCSPlayerController player, IReadOnlySet<string>? categories = null, bool everything = false)
     {
         var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
@@ -1117,11 +1137,16 @@ public sealed class SkinManager : IDisposable
         }
 
         bool Wants(string name) => categories?.Contains(name) ?? (everything || name is not ("stickers" or "keychains"));
-        var rows = new List<(string Type, string Target, string Value)>();
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (Wants("weapons") && CanUseWeapons(player))
         {
+            if (!_randomWeaponsWithoutSavedPaint.TryGetValue(steamId, out var temporaryWeapons))
+            {
+                temporaryWeapons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                _randomWeaponsWithoutSavedPaint[steamId] = temporaryWeapons;
+            }
+
             foreach (var weapon in Catalog.Weapons)
             {
                 var skin = Pick(RandomPool(weapon.Skins.Where(s => CanUse(player, s)), s => s.DisplayName, s => s.Rarity));
@@ -1130,8 +1155,12 @@ public sealed class SkinManager : IDisposable
                     continue;
                 }
 
+                if (!profile.WeaponSkins.ContainsKey(weapon.EntityName))
+                {
+                    temporaryWeapons.Add(weapon.EntityName);
+                }
+
                 profile.WeaponSkins[weapon.EntityName] = skin.Id;
-                rows.Add(("weapon", weapon.EntityName, skin.Id));
                 targets.Add(weapon.EntityName);
             }
         }
@@ -1147,7 +1176,6 @@ public sealed class SkinManager : IDisposable
                 for (var slot = 0; slot < StickerSlots; slot++)
                 {
                     slots[slot] = Pick(stickers)!.Id;
-                    rows.Add(("sticker", StickerTarget(weapon.EntityName, slot), slots[slot]));
                 }
 
                 profile.Stickers[weapon.EntityName] = slots;
@@ -1164,12 +1192,10 @@ public sealed class SkinManager : IDisposable
             {
                 var keychain = Pick(keychains)!;
                 profile.Keychains[weapon.EntityName] = keychain.Id;
-                rows.Add(("keychain", weapon.EntityName, keychain.Id));
                 targets.Add(weapon.EntityName);
             }
         }
 
-        var clearKnifeSkin = false;
         // Top tier: only knife types that have a graded finish to show, so a
         // stock-only knife is not rolled while better ones exist.
         var knives = Catalog.Knives.Where(k => CanUse(player, k)).ToList();
@@ -1185,27 +1211,9 @@ public sealed class SkinManager : IDisposable
             // shows on its stock look, and the old finish (another knife's)
             // has to go so it does not come back with that knife.
             var knifeSkin = Pick(RandomPool(knife.Skins.Where(s => CanUse(player, s)), s => s.DisplayName, s => s.Rarity));
+            _originalKnives.TryAdd(steamId, (profile.KnifeId, profile.KnifeSkinId));
             profile.KnifeId = knife.Id;
             profile.KnifeSkinId = knifeSkin?.Id;
-            if (!persist && knifeSkin is not null)
-            {
-                _rolledKnifeSkins[steamId] = knifeSkin.Id;
-            }
-            else
-            {
-                _rolledKnifeSkins.Remove(steamId);
-            }
-
-            rows.Add(("knife_type", KnifeTarget, knife.Id));
-            if (knifeSkin is not null)
-            {
-                rows.Add(("knife", KnifeTarget, knifeSkin.Id));
-            }
-            else
-            {
-                clearKnifeSkin = true;
-            }
-
             targets.Add(KnifeTarget);
         }
 
@@ -1216,7 +1224,6 @@ public sealed class SkinManager : IDisposable
         {
             var gloveSkin = Pick(RandomPool(glove.Skins.Where(s => CanUse(player, s)), s => s.DisplayName, s => s.Rarity))!;
             profile.GloveSkinId = gloveSkin.Id;
-            rows.Add(("glove", GloveTarget, gloveSkin.Id));
             targets.Add(GloveTarget);
         }
 
@@ -1232,7 +1239,6 @@ public sealed class SkinManager : IDisposable
                 }
 
                 profile.AgentIdsByTeam[team] = agent.Id;
-                rows.Add(("agent", team, agent.Id));
                 agentsChanged = true;
             }
         }
@@ -1241,39 +1247,24 @@ public sealed class SkinManager : IDisposable
         if (Wants("music") && CanUseMusicKits(player) && Pick(RandomPool(Catalog.MusicKits.Where(k => CanUse(player, k)), k => k.DisplayName, _ => null)) is { } kit)
         {
             profile.MusicKitId = kit.Id;
-            rows.Add(("music_kit", "music", kit.Id));
             musicChanged = true;
         }
 
-        if (rows.Count == 0)
+        if (targets.Count == 0 && !agentsChanged && !musicChanged)
         {
             return false;
         }
 
-        // New stickers need the wear step like any sticker change, or the gun
-        // in hand keeps its old first-person finish (see BumpStickerWear). The
-        // steps go in the same transaction as the picks, and are saved even
-        // for memory-only picks: a step the client already built must not
-        // come back from storage on reload.
-        var saved = persist ? rows : new List<(string Type, string Target, string Value)>();
-        if (stickers.Count > 0)
-        {
-            foreach (var weapon in Catalog.Weapons)
-            {
-                saved.Add((StickerWearField, weapon.EntityName, NextStickerWearStep(profile, weapon.EntityName)));
-            }
-        }
+        _randomizedProfiles.Add(steamId);
 
-        if (saved.Count > 0)
+        // Persist only the cache-busting wear steps so the first-person
+        // finish rebuilds when stickers change or the player reconnects.
+        if (stickers.Count > 0 && Catalog.Weapons.Count > 0)
         {
-            QueueStorageWrite($"{saved.Count} random selections for {steamId}", () =>
-            {
-                _storage.SaveSelections(steamId, saved);
-                if (persist && clearKnifeSkin)
-                {
-                    _storage.ClearSelection(steamId, "knife", KnifeTarget);
-                }
-            });
+            var steps = Catalog.Weapons
+                .Select(weapon => (StickerWearField, weapon.EntityName, NextStickerWearStep(profile, weapon.EntityName)))
+                .ToList();
+            QueueStorageWrite($"random sticker wear steps for {steamId}", () => _storage.SaveSelections(steamId, steps));
         }
 
         // One re-give per item in hand; guns not owned pick their skin up
@@ -1301,7 +1292,7 @@ public sealed class SkinManager : IDisposable
     // first roll went through.
     public bool? StartRoundRandom(CCSPlayerController player, IReadOnlySet<string>? categories, bool everything)
     {
-        var done = Randomize(player, categories, everything, persist: false);
+        var done = Randomize(player, categories, everything);
         if (done == true)
         {
             _roundRandom[GetSteamId64(player)] = (categories, everything, _round);
@@ -1336,19 +1327,17 @@ public sealed class SkinManager : IDisposable
         }
 
         _roundRandom[steamId] = state with { Round = _round };
-        Randomize(player, state.Categories, state.Everything, persist: false);
+        Randomize(player, state.Categories, state.Everything);
     }
 
-    // !randomskins off: drop the memory-only picks and put the saved ones
-    // back: reload from storage, then hand every item over again with the
-    // loaded picks (or stock). Nothing is stripped first: a stock gun handed
-    // out now would race the re-give after the load.
-    public bool StopRoundRandom(CCSPlayerController player)
+    // Read after queued manual edits, then re-give items with the saved picks.
+    public bool RestoreOriginalSkins(CCSPlayerController player)
     {
         var steamId = GetSteamId64(player);
-        if (!_roundRandom.Remove(steamId))
+        var stoppedRoundRandom = _roundRandom.Remove(steamId);
+        if (!_randomizedProfiles.Remove(steamId))
         {
-            return false;
+            return stoppedRoundRandom || _regiveAfterLoad.Contains(steamId);
         }
 
         BumpProfileEpoch(steamId);
@@ -1359,7 +1348,8 @@ public sealed class SkinManager : IDisposable
 
         _profiles.Remove(steamId);
         _loadedProfiles.Remove(steamId);
-        _rolledKnifeSkins.Remove(steamId);
+        _randomWeaponsWithoutSavedPaint.Remove(steamId);
+        _originalKnives.Remove(steamId);
         _applyAfterLoadRequests.Remove(steamId);
         _regiveAfterLoad.Add(steamId);
         ApplyToPlayerWhenProfileReady(player);
@@ -1511,6 +1501,7 @@ public sealed class SkinManager : IDisposable
                 ReapplyWeapons(player, profile, keychainWeapons);
                 break;
             case "knife":
+                _originalKnives.Remove(steamId);
                 profile.KnifeId = null;
                 profile.KnifeSkinId = null;
                 profile.Customizations.Remove(KnifeTarget);
@@ -2239,7 +2230,10 @@ public sealed class SkinManager : IDisposable
 
     private int? ResolveStatTrak(PlayerSkinProfile profile, string target, WeaponCustomization? customization)
     {
-        return ResolveStatTrakCount(_statTrakByDefault, profile, target, customization);
+        var temporarySelection = target == KnifeTarget
+            ? _originalKnives.TryGetValue(profile.SteamId64, out var original) && original.Type is null && original.Skin is null
+            : _randomWeaponsWithoutSavedPaint.TryGetValue(profile.SteamId64, out var weapons) && weapons.Contains(target);
+        return ResolveStatTrakCount(_statTrakByDefault && !temporarySelection, profile, target, customization);
     }
 
     // The StatTrak default belongs to a selection that is being applied. On

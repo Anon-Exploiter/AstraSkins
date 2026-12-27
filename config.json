@@ -66,6 +66,7 @@
     "Refresh": ["css_wsrefresh"],
     "Reset": ["css_wsreset"],
     "Random": ["css_randomskins"],
+    "Original": ["css_originalskins"],
     "Seed": ["css_seed"],
     "Wear": ["css_wear"],
     "NameTag": ["css_nametag"],

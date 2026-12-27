@@ -54,7 +54,7 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
     public PluginConfig Config { get; set; } = new();
 
     public override string ModuleName => "Astra Skins";
-    public override string ModuleVersion => "1.2.10.10";
+    public override string ModuleVersion => "1.2.10.11";
     public override string ModuleAuthor => "Ayrton09";
     public override string ModuleDescription => string.Empty;
 
@@ -81,7 +81,8 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
         RegisterCommand(commands.Charms, "Open the charm menu for the held weapon.", CommandOpenCharms);
         RegisterCommand(commands.Refresh, "Reapply selected skins.", CommandRefresh);
         RegisterCommand(commands.Reset, "Reset all selected skins.", CommandReset);
-        RegisterCommand(commands.Random, "Pick random skins, all or per category.", CommandRandom);
+        RegisterCommand(commands.Random, "Temporarily roll random skins, all or per category.", CommandRandom);
+        RegisterCommand(commands.Original, "Restore saved cosmetics and stop random rolls.", CommandOriginalSkins);
         RegisterCommand(commands.Reload, "Reload Astra Skins definitions.", CommandReload);
         RegisterCommand(commands.ResetPlayer, "Reset a player's selections by SteamID64.", CommandResetPlayer);
         RegisterCommand(commands.Debug, "Show Astra Skins diagnostic information.", CommandDebug);
@@ -535,19 +536,7 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
         var argument = command.ArgCount > 1 ? command.GetArg(1).Trim().ToLowerInvariant() : string.Empty;
         if (argument == "off")
         {
-            if (!RequireMaintenanceCooldown(player!, command))
-            {
-                return;
-            }
-
-            if (!_skinManager!.StopRoundRandom(player!))
-            {
-                command.ReplyToCommand($"{FormatPrefix()} {Localizer.ForPlayer(player, "astra.random_round_not_on")}");
-                return;
-            }
-
-            _menuManager!.Close(player!, clearScreen: true);
-            command.ReplyToCommand($"{FormatPrefix()} {Localizer.ForPlayer(player, "astra.random_round_off")}");
+            RestoreOriginalSkins(player!, command);
             return;
         }
 
@@ -589,10 +578,40 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
         // The open menu shows the old picks; reset closes it the same way.
         _menuManager!.Close(player!, clearScreen: true);
         var message = everyRound
-            ? Localizer.ForPlayer(player, "astra.random_round_on", ChatCommand(_config!.Commands.Random, "css_randomskins"))
-            : Localizer.ForPlayer(player, "astra.random_done");
+            ? Localizer.ForPlayer(player, "astra.random_round_on", RestoreSkinsChatCommand())
+            : Localizer.ForPlayer(player, "astra.random_done", RestoreSkinsChatCommand());
         command.ReplyToCommand($"{FormatPrefix()} {message}");
     }
+
+    private void CommandOriginalSkins(CCSPlayerController? player, CommandInfo command)
+    {
+        if (RequireReadyPlayer(player, command))
+        {
+            RestoreOriginalSkins(player!, command);
+        }
+    }
+
+    private void RestoreOriginalSkins(CCSPlayerController player, CommandInfo command)
+    {
+        if (!RequireMaintenanceCooldown(player, command))
+        {
+            return;
+        }
+
+        var restoring = _skinManager!.RestoreOriginalSkins(player);
+        if (restoring)
+        {
+            _menuManager!.Close(player, clearScreen: true);
+        }
+
+        var message = restoring ? "astra.original_restoring" : "astra.original_already_active";
+        command.ReplyToCommand($"{FormatPrefix()} {Localizer.ForPlayer(player, message)}");
+    }
+
+    private string RestoreSkinsChatCommand() =>
+        _config!.Commands.Original.Count > 0
+            ? ChatCommand(_config.Commands.Original, "css_originalskins")
+            : $"{ChatCommand(_config.Commands.Random, "css_randomskins")} off";
 
     // Admin reset by SteamID64: works whether the target is connected or not,
     // so an offensive name tag can be cleared without waiting for the player.

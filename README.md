@@ -95,8 +95,9 @@ The `!` and `/` prefixes come from CounterStrikeSharp, not from the plugin: add 
 | `!charms <search>` | Search every charm for the held gun |
 | `!wsrefresh` | Reapply saved selections |
 | `!wsreset [all\|weapons\|knife\|gloves\|agents\|music\|stickers\|charms]` | Reset saved selections, all or per category |
-| `!randomskins [all\|weapons knife gloves agents music stickers charms]` | Random picks for every gun, the knife, gloves, both agents and the music kit, or only the categories listed (any number, spaces or commas); `all` also puts random stickers and a charm on every gun. Replaces the current picks |
-| `!randomskins on [all\|weapons knife gloves agents music stickers charms]` / `!randomskins off` | New random picks now and at every round start, same scope as above, kept in memory only; `off` brings the saved picks back |
+| `!randomskins [all\|weapons knife gloves agents music stickers charms]` | Random picks for every gun, the knife, gloves, both agents and the music kit, or only the categories listed (any number, spaces or commas); `all` also puts random stickers and a charm on every gun. Applies a temporary roll for the current connection |
+| `!randomskins on [all\|weapons knife gloves agents music stickers charms]` | New temporary rolls now and at each round spawn |
+| `!originalskins` / `!randomskins off` | Restore saved cosmetics and stop per-round randomization |
 
 ### Customization
 
@@ -192,9 +193,9 @@ Stickers use the game's stock placement, size and wear for each slot; there is n
 
 ## Random Skins
 
-`!randomskins` fills every slot at random from what the menu would offer the player: switched-off modules, entries behind a flag they do not hold and disabled entries are never picked. `!randomskins knife` (or any `!wsreset` category) randomizes only that part; list several to pick them together, e.g. `!randomskins weapons knife gloves agents` (everything but music) or `!randomskins weapons,stickers`. Stickers and charms are left out of a plain `!randomskins`; `!randomskins stickers` puts a random sticker in all five slots of every gun, `!randomskins charms` a random charm on each, and `!randomskins all` changes everything, stickers and charms included. Seed, wear, name tags and StatTrak counters are kept. Items in hand update right away; guns not in hand get their skin when bought or picked up, and the other team's agent on the next spawn there. A gun picked up from another player keeps that player's skin and name tag: round starts, random rolls and resets leave it alone, and it only changes when you pick a skin, sticker, charm or customization for it while holding it. The previous picks are overwritten, so there is no undo; `!wsreset` goes back to defaults. The command shares the 2-second cooldown of `!wsrefresh` and `!wsreset`, and rename or remove it with `Commands.Random`.
+`!randomskins` fills every slot at random from what the menu would offer the player: switched-off modules, entries behind a flag they do not hold and disabled entries are never picked. `!randomskins knife` (or any `!wsreset` category) randomizes only that part; list several to pick them together, e.g. `!randomskins weapons knife gloves agents` (everything but music) or `!randomskins weapons,stickers`. Stickers and charms are left out of a plain `!randomskins`; `!randomskins stickers` puts a random sticker in all five slots of every gun, `!randomskins charms` a random charm on each, and `!randomskins all` changes everything, stickers and charms included. Seed, wear, name tags and StatTrak counters are kept. Items in hand update right away; guns not in hand get their skin when bought or picked up, and the other team's agent on the next spawn there. A gun picked up from another player keeps that player's skin and name tag: round starts, random rolls and resets leave it alone, and it only changes when you pick a skin, sticker, charm or customization for it while holding it. Random picks are temporary. The command shares the 2-second cooldown of `!wsrefresh` and `!wsreset`. Configure aliases with `Commands.Random` and `Commands.Original`.
 
-`!randomskins on` rolls the same way right away and again each round when the player spawns, but never saves the picks: the saved ones stay in the database untouched. It takes the same scope as `!randomskins` (`!randomskins on knife`, `!randomskins on weapons knife gloves agents`, `!randomskins on all`, ...); running it again changes the scope and rolls again. `!randomskins off` puts the saved picks back right away, and leaving the server turns it off (a map change does not). The only rows it writes are the internal sticker wear counters, so stickers in first person stay correct. Choosing something from the menu while it is on still saves that pick, and the next round rolls over it until `off`.
+`!randomskins on` rolls immediately and again each round when the player spawns. Run it again to change the scope. `!originalskins` or `!randomskins off` restores your saved loadout after either a one-time roll or per-round randomization. A default agent returns on the next spawn. Manual menu edits still save while randomization is active. Disconnecting restores saved picks and turns off per-round randomization. Automatic rerolls stay enabled through map changes for players who stay connected.
 
 `RandomSkins.TopTierOnly` limits both to the best items of each slot, and `RandomSkins.SkipNames` leaves out names you never want rolled (see Configuration).
 
@@ -271,6 +272,7 @@ Stickers use the game's stock placement, size and wear for each slot; there is n
     "Refresh": ["css_wsrefresh"],
     "Reset": ["css_wsreset"],
     "Random": ["css_randomskins"],
+    "Original": ["css_originalskins"],
     "Seed": ["css_seed"],
     "Wear": ["css_wear"],
     "NameTag": ["css_nametag"],
