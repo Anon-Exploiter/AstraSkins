@@ -719,8 +719,10 @@ public sealed class SkinManager : IDisposable
     // Removing never needs the flag: a player who lost it can still clean up.
     public bool ClearSticker(CCSPlayerController player, string weaponEntity, int slot)
     {
+        var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
-        if (!profile.Stickers.TryGetValue(weaponEntity, out var slots) || !slots.Remove(slot))
+        if (!_loadedProfiles.Contains(steamId) ||
+            !profile.Stickers.TryGetValue(weaponEntity, out var slots) || !slots.Remove(slot))
         {
             return false;
         }
@@ -730,7 +732,6 @@ public sealed class SkinManager : IDisposable
             profile.Stickers.Remove(weaponEntity);
         }
 
-        var steamId = GetSteamId64(player);
         var target = StickerTarget(weaponEntity, slot);
         QueueStorageWrite($"sticker reset ({target}) for {steamId}", () => _storage.ClearCustomization(steamId, "sticker", target));
         BumpStickerWear(steamId, profile, weaponEntity);
@@ -758,13 +759,13 @@ public sealed class SkinManager : IDisposable
 
     public bool ClearKeychain(CCSPlayerController player, string weaponEntity)
     {
+        var steamId = GetSteamId64(player);
         var profile = GetProfile(player);
-        if (!profile.Keychains.Remove(weaponEntity))
+        if (!_loadedProfiles.Contains(steamId) || !profile.Keychains.Remove(weaponEntity))
         {
             return false;
         }
 
-        var steamId = GetSteamId64(player);
         QueueStorageWrite($"keychain reset ({weaponEntity}) for {steamId}", () => _storage.ClearCustomization(steamId, "keychain", weaponEntity));
         ReapplyTarget(player, profile, weaponEntity, clearWhenBare: true, takeOver: true);
         return true;
@@ -3585,7 +3586,7 @@ public sealed class SkinManager : IDisposable
 
                 if (wasActive)
                 {
-                    player.ExecuteClientCommand(IsPistol(weaponEntity) ? "slot2" : "slot1");
+                    player.ExecuteClientCommand(WeaponSlotCommand(weaponEntity));
                 }
             });
         }
@@ -3746,7 +3747,7 @@ public sealed class SkinManager : IDisposable
                     });
                     if (wasActive)
                     {
-                        player.ExecuteClientCommand(IsPistol(weaponEntity) ? "slot2" : "slot1");
+                        player.ExecuteClientCommand(WeaponSlotCommand(weaponEntity));
                     }
                 }
                 catch (Exception ex)
@@ -4659,6 +4660,13 @@ public sealed class SkinManager : IDisposable
         }
     }
 
+    private static string WeaponSlotCommand(string weaponEntity)
+    {
+        if (IsKnife(weaponEntity)) return "slot3";
+        if (weaponEntity.Equals("weapon_taser", StringComparison.OrdinalIgnoreCase)) return "slot11";
+        return IsPistol(weaponEntity) ? "slot2" : "slot1";
+    }
+
     private void RefreshActiveWeapon(CCSPlayerController player, CBasePlayerWeapon weapon)
     {
         try
@@ -4670,14 +4678,7 @@ public sealed class SkinManager : IDisposable
                 return;
             }
 
-            var weaponName = ResolveWeaponEntityName(weapon);
-            var slotCommand = IsKnife(weaponName)
-                ? "slot3"
-                : weaponName.Equals("weapon_taser", StringComparison.OrdinalIgnoreCase)
-                    ? "slot5"
-                    : IsPistol(weaponName)
-                        ? "slot2"
-                        : "slot1";
+            var slotCommand = WeaponSlotCommand(ResolveWeaponEntityName(weapon));
 
             Server.NextFrame(() =>
             {

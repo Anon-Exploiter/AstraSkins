@@ -101,7 +101,7 @@
   "menu.title.charms": "{0} Anhänger",
   "menu.sticker.slot": "Platz {0}: {1}",
   "menu.sticker.empty": "Leer",
-  "menu.sticker.remove": "Sticker entfernen",
+  "menu.sticker.remove": "Sticker von Platz {0} entfernen",
   "menu.sticker.applied": "{0} auf Platz {1} angebracht.",
   "menu.sticker.removed": "Sticker von Platz {0} entfernt.",
   "menu.charm.remove": "Anhänger entfernen",

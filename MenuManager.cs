@@ -938,8 +938,9 @@ public sealed class MenuManager : IDisposable
         var options = new List<MenuOption>();
         for (var slot = 0; slot < SkinManager.StickerSlots; slot++)
         {
+            var equippedId = slots?.GetValueOrDefault(slot);
             StickerDefinition? equipped = null;
-            if (slots is not null && slots.TryGetValue(slot, out var equippedId))
+            if (equippedId is not null)
             {
                 _skinManager.Catalog.StickersById.TryGetValue(equippedId, out equipped);
             }
@@ -971,7 +972,12 @@ public sealed class MenuManager : IDisposable
                 state.LastInteractionUtc = DateTime.UtcNow;
                 InvalidateOptions(state);
                 Render(current, state);
-            }, equipped is not null, ThrottleSelection: state.PendingStickerId is not null, LabelColor: RarityColor(equipped?.Rarity), PreviewId: equipped?.Id));
+            }, equippedId is not null, ThrottleSelection: state.PendingStickerId is not null, LabelColor: RarityColor(equipped?.Rarity), PreviewId: equipped?.Id));
+
+            if (equippedId is not null && state.PendingStickerId is null)
+            {
+                options.Add(StickerRemovalOption(player, state, weapon, slotIndex, equippedId));
+            }
         }
 
         return options;
@@ -991,19 +997,7 @@ public sealed class MenuManager : IDisposable
         var profile = _skinManager.GetProfile(player);
         if (profile.Stickers.TryGetValue(weapon.EntityName, out var slots) && slots.TryGetValue(slot, out var equippedId))
         {
-            options.Add(new MenuOption(_localizer.ForPlayer(player, "menu.sticker.remove"), () =>
-            {
-                var current = Utilities.GetPlayerFromSlot(state.Slot);
-                if (current is null) return;
-                if (_skinManager.ClearSticker(current, weapon.EntityName, slot))
-                {
-                    current.PrintToChat($"{AstraSkinsPlugin.FormatPrefix()} {_localizer.ForPlayer(current, "menu.sticker.removed", slot + 1)}");
-                }
-
-                state.LastInteractionUtc = DateTime.UtcNow;
-                InvalidateOptions(state);
-                Render(current, state);
-            }, ThrottleSelection: true, LabelColor: "#ffb3b3", PreviewId: equippedId));
+            options.Add(StickerRemovalOption(player, state, weapon, slot, equippedId));
         }
 
         foreach (var group in _skinManager.Catalog.StickerGroups)
@@ -1021,6 +1015,31 @@ public sealed class MenuManager : IDisposable
         }
 
         return options;
+    }
+
+    private MenuOption StickerRemovalOption(CCSPlayerController player, PlayerMenuState state, WeaponDefinition weapon, int slot, string equippedId)
+    {
+        return AttachmentRemovalOption(state, _localizer.ForPlayer(player, "menu.sticker.remove", slot + 1),
+            equippedId, current => _skinManager.ClearSticker(current, weapon.EntityName, slot),
+            current => _localizer.ForPlayer(current, "menu.sticker.removed", slot + 1));
+    }
+
+    private MenuOption AttachmentRemovalOption(PlayerMenuState state, string label, string equippedId,
+        Func<CCSPlayerController, bool> clear, Func<CCSPlayerController, string> removedMessage)
+    {
+        return new MenuOption(label, () =>
+        {
+            var current = Utilities.GetPlayerFromSlot(state.Slot);
+            if (current is not { IsValid: true }) return;
+
+            var message = clear(current)
+                ? removedMessage(current)
+                : _localizer.ForPlayer(current, "menu.save_failed");
+            current.PrintToChat($"{AstraSkinsPlugin.FormatPrefix()} {message}");
+            state.LastInteractionUtc = DateTime.UtcNow;
+            InvalidateOptions(state);
+            Render(current, state);
+        }, ThrottleSelection: true, LabelColor: "#ffb3b3", PreviewId: equippedId);
     }
 
     private IReadOnlyList<MenuOption> BuildStickerCapsuleOptions(PlayerMenuState state)
@@ -1079,7 +1098,7 @@ public sealed class MenuManager : IDisposable
             slots.TryGetValue(slot, out equippedId);
         }
 
-        return stickers
+        var options = stickers
             .Where(sticker => _skinManager.CanUse(player, sticker))
             .Select(sticker => new MenuOption(sticker.Localized(state.PreferZh), () =>
             {
@@ -1088,6 +1107,13 @@ public sealed class MenuManager : IDisposable
                 ApplySticker(current, state, weapon, slot, sticker);
             }, sticker.Id.Equals(equippedId, StringComparison.OrdinalIgnoreCase), ThrottleSelection: true, LabelColor: RarityColor(sticker.Rarity), SelectionKey: sticker.Id, PreviewId: sticker.Id))
             .ToList();
+
+        if (equippedId is not null)
+        {
+            options.Insert(0, StickerRemovalOption(player, state, weapon, slot, equippedId));
+        }
+
+        return options;
     }
 
     private void ApplySticker(CCSPlayerController player, PlayerMenuState state, WeaponDefinition weapon, int slot, StickerDefinition sticker)
@@ -1175,19 +1201,7 @@ public sealed class MenuManager : IDisposable
         var options = new List<MenuOption>();
         if (_skinManager.GetProfile(player).Keychains.TryGetValue(weapon.EntityName, out var equippedId))
         {
-            options.Add(new MenuOption(_localizer.ForPlayer(player, "menu.charm.remove"), () =>
-            {
-                var current = Utilities.GetPlayerFromSlot(state.Slot);
-                if (current is null) return;
-                if (_skinManager.ClearKeychain(current, weapon.EntityName))
-                {
-                    current.PrintToChat($"{AstraSkinsPlugin.FormatPrefix()} {_localizer.ForPlayer(current, "menu.charm.removed")}");
-                }
-
-                state.LastInteractionUtc = DateTime.UtcNow;
-                InvalidateOptions(state);
-                Render(current, state);
-            }, ThrottleSelection: true, LabelColor: "#ffb3b3", PreviewId: equippedId));
+            options.Add(CharmRemovalOption(player, state, weapon, equippedId));
         }
 
         foreach (var group in _skinManager.Catalog.KeychainGroups)
@@ -1204,6 +1218,13 @@ public sealed class MenuManager : IDisposable
         return options;
     }
 
+    private MenuOption CharmRemovalOption(CCSPlayerController player, PlayerMenuState state, WeaponDefinition weapon, string equippedId)
+    {
+        return AttachmentRemovalOption(state, _localizer.ForPlayer(player, "menu.charm.remove"),
+            equippedId, current => _skinManager.ClearKeychain(current, weapon.EntityName),
+            current => _localizer.ForPlayer(current, "menu.charm.removed"));
+    }
+
     private IReadOnlyList<MenuOption> BuildKeychainOptions(PlayerMenuState state)
     {
         var player = Utilities.GetPlayerFromSlot(state.Slot);
@@ -1215,7 +1236,7 @@ public sealed class MenuManager : IDisposable
         }
 
         _skinManager.GetProfile(player).Keychains.TryGetValue(weapon.EntityName, out var equippedId);
-        return group.Keychains
+        var options = group.Keychains
             .Where(keychain => _skinManager.CanUse(player, keychain))
             .Select(keychain => new MenuOption(keychain.Localized(state.PreferZh), () =>
             {
@@ -1224,6 +1245,13 @@ public sealed class MenuManager : IDisposable
                 ApplyKeychain(current, state, weapon, keychain);
             }, keychain.Id.Equals(equippedId, StringComparison.OrdinalIgnoreCase), ThrottleSelection: true, LabelColor: RarityColor(keychain.Rarity), SelectionKey: keychain.Id, PreviewId: keychain.Id))
             .ToList();
+
+        if (equippedId is not null)
+        {
+            options.Insert(0, CharmRemovalOption(player, state, weapon, equippedId));
+        }
+
+        return options;
     }
 
     private void ApplyKeychain(CCSPlayerController player, PlayerMenuState state, WeaponDefinition weapon, KeychainDefinition keychain)
@@ -1283,6 +1311,11 @@ public sealed class MenuManager : IDisposable
                 if (current is null) return;
                 ApplyKeychain(current, state, weapon, keychain);
             }, keychain.Id.Equals(equippedId, StringComparison.OrdinalIgnoreCase), ThrottleSelection: true, LabelColor: RarityColor(keychain.Rarity), SelectionKey: keychain.Id, PreviewId: keychain.Id));
+        }
+
+        if (equippedId is not null && options.Count > 0)
+        {
+            options.Insert(0, CharmRemovalOption(player, state, weapon, equippedId));
         }
 
         return options;

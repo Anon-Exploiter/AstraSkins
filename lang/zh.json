@@ -101,7 +101,7 @@
   "menu.title.charms": "{0} 挂件",
   "menu.sticker.slot": "位置 {0}：{1}",
   "menu.sticker.empty": "空",
-  "menu.sticker.remove": "移除印花",
+  "menu.sticker.remove": "移除位置 {0} 的印花",
   "menu.sticker.applied": "已将 {0} 贴到位置 {1}。",
   "menu.sticker.removed": "已移除位置 {0} 的印花。",
   "menu.charm.remove": "移除挂件",

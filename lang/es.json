@@ -101,7 +101,7 @@
   "menu.title.charms": "Llavero de {0}",
   "menu.sticker.slot": "Ranura {0}: {1}",
   "menu.sticker.empty": "Vacía",
-  "menu.sticker.remove": "Quitar sticker",
+  "menu.sticker.remove": "Quitar sticker de la ranura {0}",
   "menu.sticker.applied": "{0} aplicado en la ranura {1}.",
   "menu.sticker.removed": "Sticker quitado de la ranura {0}.",
   "menu.charm.remove": "Quitar llavero",

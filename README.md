@@ -171,7 +171,11 @@ If `data/music_kits.json` is missing, the category simply stays hidden.
 
 ## Stickers and Charms
 
-Every gun takes up to five stickers and one charm, on top of its skin or on the stock finish. The main menu has **Stickers** and **Charms** entries that start with the guns in hand and continue with the full catalog by category; `!stickers` and `!charms` jump straight to the held gun. Stickers are grouped by tournament, newest first, and then by the capsule of that event, with the other capsules and collections after them; charms are grouped by collection. Each slot row shows what is on it, and a slot that has a sticker offers a remove entry.
+Every gun takes up to five stickers and one charm, on top of its skin or on the stock finish. Open **Stickers** or **Charms** from `!ws` to choose a held gun or browse **Configure all weapons** by category. `!stickers` and `!charms` jump straight to the held gun. Stickers are grouped by tournament and capsule, and charms by collection.
+
+- Each occupied sticker slot has its own **Remove sticker from slot N** action. Select the slot itself to browse replacements. Removal clears only that slot on the selected gun.
+- **Remove charm** appears for the selected gun when a charm is equipped, including in charm collections and matching search results.
+- Removals update the equipped gun immediately and are saved for the next time you buy or equip it. If round randomization includes stickers or charms, it will still roll those attachments on the next round.
 
 With 11,000 stickers the search is the fast way in: `!stickers <text>` lists the matching stickers for the held gun and asks for the slot, `!charms <text>` does the same for charms. Every whitespace-separated term has to match, on the sticker name or its event:
 
@@ -356,8 +360,8 @@ Currently packaged:
 
 | Type | Count |
 | --- | ---: |
-| Weapons | 34 |
-| Weapon skins | 1,449 |
+| Weapons | 35 |
+| Weapon skins | 1,456 |
 | Knives | 20 |
 | Knife skins | 696 |
 | Glove types | 8 |
@@ -366,6 +370,8 @@ Currently packaged:
 | Music kits | 108 |
 | Stickers | 11,907 |
 | Charms | 78 |
+
+Zeus x27 finishes are under **Equipment → Zeus x27** or can be found with `!ws zeus`. When upgrading an installation, update `data/weapons.json`, `data/categories.json` and `data/preview_images.json` along with the plugin and translations.
 
 To regenerate the data after a CS2 update, run the included generator. It pulls the latest `items_game.txt` and translation data automatically:
 

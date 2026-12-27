@@ -54,6 +54,7 @@ WEAPON_DISPLAY = {
     "weapon_cz75a": ("pistols", "CZ75-Auto"),
     "weapon_revolver": ("pistols", "R8 Revolver"),
     "weapon_tec9": ("pistols", "Tec-9"),
+    "weapon_taser": ("equipment", "Zeus x27"),
 }
 
 CATEGORIES = [
@@ -61,6 +62,7 @@ CATEGORIES = [
     {"id": "smgs", "displayName": "SMGs", "displayNameZh": "微型冲锋枪", "order": 20, "enabled": True},
     {"id": "rifles", "displayName": "Rifles", "displayNameZh": "步枪", "order": 30, "enabled": True},
     {"id": "heavy", "displayName": "Heavy", "displayNameZh": "重型武器", "order": 40, "enabled": True},
+    {"id": "equipment", "displayName": "Equipment", "displayNameZh": "装备", "order": 50, "enabled": True},
 ]
 
 

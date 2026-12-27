@@ -26,5 +26,12 @@
     "displayNameZh": "重型武器",
     "order": 40,
     "enabled": true
+  },
+  {
+    "id": "equipment",
+    "displayName": "Equipment",
+    "displayNameZh": "装备",
+    "order": 50,
+    "enabled": true
   }
 ]
