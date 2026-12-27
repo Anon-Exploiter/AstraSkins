@@ -129,7 +129,7 @@ Both can be disabled entirely in the config.
 
 Open `!ws` and click a category or a weapon. Click an item to equip it, use **Back** to return to the previous list, and click the close button to dismiss the menu. A check mark identifies the equipped item. Direct commands such as `!knife`, `!gloves`, `!agents`, `!stickers` and `!charms` also open Panorama.
 
-The Panorama browser opens at the screen edge and displays CS2 inventory art for the catalog, including weapon and knife finishes, gloves, agents, stickers, charms and music kits. **Move left** and **Move right** switch sides. Click the game view to release the pointer, then use your normal inspect key to see the equipped item with its applied wear, pattern and accessories. Left-click the game again to return to menu navigation.
+The Panorama browser opens on the left and displays CS2 inventory art for the catalog, including weapon and knife finishes, gloves, agents, stickers, charms and music kits. **Move right** and **Move left** switch sides. Click the game view to release the pointer, then use your normal inspect key to see the equipped item with its applied wear, pattern and accessories. Left-click the game again to return to menu navigation.
 
 In Panorama, click the scroll bar's arrows to move one row at a time, or click the track to jump to a position in the catalog. Click a tile to equip it. For mouse-wheel scrolling, bind `astra_scroll_up` and `astra_scroll_down` to `MWHEELUP` and `MWHEELDOWN` in the CS2 console. Binding those keys replaces their existing actions.
 

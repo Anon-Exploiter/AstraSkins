@@ -41,7 +41,7 @@ public sealed class PlayerMenuState
 {
     public bool PreferZh { get; set; }
     public bool UsesPanorama { get; set; }
-    public bool PanoramaOnLeft { get; set; }
+    public bool PanoramaOnLeft { get; set; } = true;
     public bool PanoramaUnavailable { get; set; }
     public bool ApplyingPanoramaSelection { get; set; }
     public int PanoramaOffset { get; set; }
