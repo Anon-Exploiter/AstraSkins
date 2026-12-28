@@ -54,7 +54,7 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
     public PluginConfig Config { get; set; } = new();
 
     public override string ModuleName => "Astra Skins";
-    public override string ModuleVersion => "1.2.10.11";
+    public override string ModuleVersion => "1.2.10.12";
     public override string ModuleAuthor => "Ayrton09";
     public override string ModuleDescription => string.Empty;
 
@@ -593,11 +593,6 @@ public sealed class AstraSkinsPlugin : BasePlugin, IPluginConfig<PluginConfig>
 
     private void RestoreOriginalSkins(CCSPlayerController player, CommandInfo command)
     {
-        if (!RequireMaintenanceCooldown(player, command))
-        {
-            return;
-        }
-
         var restoring = _skinManager!.RestoreOriginalSkins(player);
         if (restoring)
         {
